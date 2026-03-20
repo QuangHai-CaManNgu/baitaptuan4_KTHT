@@ -1,0 +1,138 @@
+services:
+  mongo:
+    image: mongo:7
+    profiles: ["offline"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  catalog:
+    build:
+      context: ./backend
+    expose:
+      - "3002"
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      MONGODB_URI: ${MONGODB_URI}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+    restart: unless-stopped
+
+  auth:
+    build:
+      context: ./auth-service
+    expose:
+      - "3007"
+    environment:
+      NODE_ENV: production
+      PORT: 3007
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+    restart: unless-stopped
+
+  orders:
+    build:
+      context: ./order-service
+    expose:
+      - "3003"
+    environment:
+      NODE_ENV: production
+      PORT: 3003
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      CATALOG_BASE_URL: ${CATALOG_BASE_URL:-http://catalog:3002}
+      NOTIFICATIONS_BASE_URL: ${NOTIFICATIONS_BASE_URL:-http://notifications:3006}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+    restart: unless-stopped
+
+  payments:
+    build:
+      context: ./payment-service
+    expose:
+      - "3004"
+    environment:
+      NODE_ENV: production
+      PORT: 3004
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      ORDERS_BASE_URL: ${ORDERS_BASE_URL:-http://orders:3003}
+      NOTIFICATIONS_BASE_URL: ${NOTIFICATIONS_BASE_URL:-http://notifications:3006}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+    restart: unless-stopped
+
+  deliveries:
+    build:
+      context: ./delivery-service
+    expose:
+      - "3005"
+    environment:
+      NODE_ENV: production
+      PORT: 3005
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      ORDERS_BASE_URL: ${ORDERS_BASE_URL:-http://orders:3003}
+      NOTIFICATIONS_BASE_URL: ${NOTIFICATIONS_BASE_URL:-http://notifications:3006}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      DELIVERY_SIM_MS: ${DELIVERY_SIM_MS:-5000}
+    restart: unless-stopped
+
+  notifications:
+    build:
+      context: ./notification-service
+    expose:
+      - "3006"
+    environment:
+      NODE_ENV: production
+      PORT: 3006
+      MONGODB_URI: ${MONGODB_URI}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./gateway
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      AUTH_BASE_URL: ${AUTH_BASE_URL:-http://auth:3007}
+      CATALOG_BASE_URL: ${CATALOG_BASE_URL:-http://catalog:3002}
+      ORDERS_BASE_URL: ${ORDERS_BASE_URL:-http://orders:3003}
+      PAYMENTS_BASE_URL: ${PAYMENTS_BASE_URL:-http://payments:3004}
+      DELIVERIES_BASE_URL: ${DELIVERIES_BASE_URL:-http://deliveries:3005}
+      NOTIFICATIONS_BASE_URL: ${NOTIFICATIONS_BASE_URL:-http://notifications:3006}
+    depends_on:
+      - auth
+      - catalog
+      - orders
+      - payments
+      - deliveries
+      - notifications
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+
